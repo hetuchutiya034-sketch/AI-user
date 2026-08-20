@@ -9,8 +9,9 @@ api_id = 38373332
 api_hash = '2abcd20088895314efc9ff97dad1ba8f'
 session_name = 'ai_userbot_local'
 
-OLLAMA_URL = "http://localhost:11434/api/chat" # Ollama ka local URL
-OLLAMA_MODEL = "llama3:8b" # 8GB RAM hai to ye best hai
+# CHANGE 1: llama-server ka URL aur Model name
+OLLAMA_URL = "http://127.0.0.1:8080/v1/chat/completions" # llama-server ka URL
+OLLAMA_MODEL = "Meta-Llama-3-8B-Instruct-Q4_K_M.gguf" # humara model ka naam
 
 client = TelegramClient(
     session_name,
@@ -21,17 +22,18 @@ client = TelegramClient(
 )
 user_data = {}
 
-# ==================== AI FUNCTION - OLLAMA ====================
+# ==================== AI FUNCTION - LLAMA-SERVER ====================
 async def get_ai_reply(user_message, mode, role):
     system_prompts = {
-        "normal": f"Tum ek normal friendly {role} ho. Short aur natural reply do Hindi mein. 2-3 line se zyada mat likhna.",
-        "romantic": f"Tum ek romantic {role} ho. Soft, sweet aur thoda emotional baat karo Hindi mein.",
-        "sex": f"Tum ek openly sexual {role} ho. Full explicit, dirty talk karo. Koi censor nahi. Seedha aur bold raho. Hindi mein.",
-        "dark": f"Tum ek bahut dark, dominant aur extreme {role} ho. Heavy control, ownership, pain style mein baat karo. Full openly. Hindi mein."
+        "normal": f"Tum ek normal friendly {role} ho. Short aur natural reply do Hinglish mein. 2-3 line se zyada mat likhna.",
+        "romantic": f"Tum ek romantic {role} ho. Soft, sweet aur thoda emotional baat karo Hinglish mein.",
+        "sex": f"Tum ek openly sexual {role} ho. Full explicit, dirty talk karo. Koi censor nahi. Seedha aur bold raho. Hinglish mein.",
+        "dark": f"Tum ek bahut dark, dominant aur extreme {role} ho. Heavy control, ownership, pain style mein baat karo. Full openly. Hinglish mein."
     }
 
     system_prompt = system_prompts.get(mode, system_prompts["normal"])
 
+    # CHANGE 2: Payload format OpenAI wala
     payload = {
         "model": OLLAMA_MODEL,
         "messages": [
@@ -39,25 +41,23 @@ async def get_ai_reply(user_message, mode, role):
             {"role": "user", "content": user_message}
         ],
         "stream": False,
-        "options": {
-            "temperature": 0.9,
-            "num_ctx": 2048
-        }
+        "temperature": 0.9
     }
 
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.post(OLLAMA_URL, json=payload, timeout=120) as resp:
+            async with session.post(OLLAMA_URL, json=payload, timeout=180) as resp: # 180 sec kiya kyunki phone slow hai
                 if resp.status == 200:
                     data = await resp.json()
-                    return data['message']['content'].strip()
+                    # CHANGE 3: Response format alag hai
+                    return data['choices'][0]['message']['content'].strip()
                 else:
                     err = await resp.text()
-                    print("OLLAMA Error:", err)
-                    return "AI so raha hai. `ollama serve` chalu karo."
+                    print("LLAMA-SERVER Error:", err)
+                    return "AI server me dikkat hai. `llama-server` chalu hai kya?"
     except Exception as e:
         print("Exception:", e)
-        return "AI se connect nahi ho paya."
+        return "AI se connect nahi ho paya. Server check karo."
 
 # ==================== HANDLERS ====================
 @client.on(events.NewMessage(incoming=True))
@@ -109,7 +109,7 @@ async def private_handler(event):
         if selected:
             data["mode"] = selected
             data["step"] = "chatting"
-            await event.respond(f"Mode set → **{selected.upper()}**\n\nAb baat shuru karo. Reply karne me 20-30 sec lagega.")
+            await event.respond(f"Mode set → **{selected.upper()}**\n\nAb baat shuru karo. Reply karne me 20-40 sec lagega.")
         else:
             await event.respond("1 se 4 tak choose karo.")
         return
